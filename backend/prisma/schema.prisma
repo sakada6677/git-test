@@ -1,0 +1,188 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id         Int       @id @default(autoincrement())
+  email      String    @unique
+  password   String
+  role       Role
+  status     String    @default("ACTIVE")
+  createdAt  DateTime  @default(now())
+  students   Student?
+  instructors Instructor?
+  refreshTokens RefreshToken[]
+  auditLogs  AuditLog[] @relation("UserAuditLogs")
+}
+
+enum Role {
+  ADMIN
+  REGISTRAR
+  INSTRUCTOR
+  STUDENT
+}
+
+model Student {
+  id           Int      @id @default(autoincrement())
+  studentCode  String   @unique
+  userId       Int      @unique
+  fullName     String
+  gender       String?
+  dob          DateTime?
+  phone        String?
+  address      String?
+  program      String?
+  yearLevel    Int?
+  status       String   @default("ACTIVE")
+  user         User     @relation(fields: [userId], references: [id])
+  enrollments  Enrollment[]
+  grades       Grade[] @relation("StudentGrades")
+}
+
+model Instructor {
+  id             Int      @id @default(autoincrement())
+  instructorCode String   @unique
+  userId         Int      @unique
+  fullName       String
+  phone          String?
+  email          String?
+  status         String   @default("ACTIVE")
+  user           User     @relation(fields: [userId], references: [id])
+  sections       Section[]
+}
+
+model Semester {
+  id              Int      @id @default(autoincrement())
+  name            String   @unique
+  startDate       DateTime
+  endDate         DateTime
+  enrollmentOpen  Boolean  @default(false)
+  maxCredits      Int      @default(18)
+  sections        Section[]
+}
+
+model Course {
+  id          Int       @id @default(autoincrement())
+  courseCode  String    @unique
+  title       String
+  credits     Int
+  description String?
+  prerequisites CoursePrerequisite[] @relation("PrereqCourse")
+  requiredFor   CoursePrerequisite[] @relation("CoursePrereq")
+  sections     Section[]
+}
+
+model CoursePrerequisite {
+  id              Int    @id @default(autoincrement())
+  course          Course @relation("CoursePrereq", fields: [courseId], references: [id])
+  courseId        Int
+  prerequisite    Course @relation("PrereqCourse", fields: [prereqId], references: [id])
+  prereqId        Int
+
+  @@unique([courseId, prereqId])
+}
+
+model Section {
+  id           Int        @id @default(autoincrement())
+  sectionCode  String
+  courseId     Int
+  semesterId   Int
+  instructorId Int?
+  capacity     Int        @default(30)
+  room         String?
+  status       SectionStatus @default(OPEN)
+  course       Course     @relation(fields: [courseId], references: [id])
+  semester     Semester   @relation(fields: [semesterId], references: [id])
+  instructor   Instructor? @relation(fields: [instructorId], references: [id])
+  schedules    SectionSchedule[]
+  enrollments  Enrollment[]
+
+  @@unique([sectionCode, semesterId])
+  @@index([semesterId])
+  @@index([courseId])
+}
+
+enum SectionStatus {
+  OPEN
+  CLOSED
+  CANCELLED
+}
+
+model SectionSchedule {
+  id          Int      @id @default(autoincrement())
+  sectionId   Int
+  dayOfWeek   String
+  startTime   String
+  endTime     String
+  section     Section  @relation(fields: [sectionId], references: [id])
+}
+
+model Enrollment {
+  id           Int        @id @default(autoincrement())
+  studentId    Int
+  sectionId    Int
+  status       EnrollmentStatus @default(ENROLLED)
+  enrolledAt   DateTime   @default(now())
+  droppedAt    DateTime?
+  rejectReason String?
+  student      Student   @relation(fields: [studentId], references: [id])
+  section      Section   @relation(fields: [sectionId], references: [id])
+  grade        Grade?
+  auditLogs    AuditLog[] @relation("EnrollmentAuditLogs")
+
+  @@unique([studentId, sectionId])
+  @@index([sectionId])
+  @@index([studentId])
+}
+
+enum EnrollmentStatus {
+  ENROLLED
+  WAITLISTED
+  DROPPED
+  REJECTED
+}
+
+model Grade {
+  id           Int      @id @default(autoincrement())
+  enrollmentId Int      @unique
+  gradeValue   String?
+  gradePoints  Float?
+  submittedAt  DateTime?
+  locked       Boolean @default(false)
+  enrollment   Enrollment @relation(fields: [enrollmentId], references: [id])
+  student      Student? @relation("StudentGrades")
+}
+
+model Attendance {
+  id           Int      @id @default(autoincrement())
+  enrollmentId Int
+  date         DateTime
+  present      Boolean
+  enrollment   Enrollment @relation(fields: [enrollmentId], references: [id])
+}
+
+model AuditLog {
+  id           Int      @id @default(autoincrement())
+  actorUserId  Int
+  action       String
+  entity       String
+  entityId     Int?
+  detail       String?
+  createdAt    DateTime @default(now())
+  actor        User     @relation("UserAuditLogs", fields: [actorUserId], references: [id])
+  enrollment   Enrollment? @relation("EnrollmentAuditLogs", fields: [entityId], references: [id])
+}
+
+model RefreshToken {
+  id        Int      @id @default(autoincrement())
+  token     String   @unique
+  userId    Int
+  revoked   Boolean  @default(false)
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id])
+}
